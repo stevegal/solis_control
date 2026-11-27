@@ -17,6 +17,8 @@ INVERTER_URL= '/v1/api/inverterList'
 
 session = async_get_clientsession(hass)
 
+MAX_SOLIS_SLOTS = 3
+EMPTY_SLOT = {"start": "00:00", "end": "00:00"}
 
 def digest(body: str) -> str:
     return base64.b64encode(hashlib.md5(body.encode('utf-8')).digest()).decode('utf-8')
@@ -119,6 +121,28 @@ async def getInverterList(config):
     for record in inverterList['data']['page']['records']:
       inverterId = record.get('id')
     return inverterId
+
+@service
+async def apply_solis_windows(windows: list[dict]):
+    padded = list(windows[:MAX_SOLIS_SLOTS])
+    while len(padded) < MAX_SOLIS_SLOTS:
+        padded.append(EMPTY_SLOT)
+    times: list[dict[str, str]] = []
+    for slot in padded:
+        times.append(
+            {
+                "chargeCurrent": "50",
+                "dischargeCurrent": "50",
+                "chargeStartTime": slot["start"],
+                "chargeEndTime": slot["end"],
+                "dischargeStartTime": "00:00",
+                "dischargeEndTime": "00:00",
+            }
+        )
+    config = pyscript.config["apps"]["solis_control"]["config"]
+    inverterId= getInverterList(config)
+    token = login(config)
+    controlResponse = set_control_times(token, inverterId, config, times)
    
 @service   
 async def solis_control(config=None,days=None): 
